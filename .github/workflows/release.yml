@@ -3,8 +3,6 @@ name: Build and release updater
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['.github/workflows/release.yml']
     tags:
       - 'v*'
 
@@ -13,7 +11,6 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
@@ -57,39 +54,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          file=LARP-OptiScaler-Updater.exe
-          gh release download "$TAG" --pattern "$file" --dir published
-          hash=$(sha256sum "published/$file" | cut -d ' ' -f1)
-          gh release view "$TAG" --json body --jq '.body // ""' > notes.md
-          if grep -Fq '<!-- updater-details -->' notes.md; then exit 0; fi
-          cat >> notes.md <<EOF
-
-          <!-- updater-details -->
-          ## Download verification
-          **$file** · [Look up on VirusTotal](https://www.virustotal.com/gui/file/$hash)
-
-          SHA-256: \`$hash\`
-
-          A report is available only if VirusTotal has analysed this exact file.
-
-          ## Licence
-          [GNU GPL v3 or later](https://github.com/$GH_REPO/blob/main/LICENSE) (GPL-3.0-or-later). Third-party components retain their own licences.
-          EOF
-          gh release edit "$TAG" --notes-file notes.md
-
-  update-v1-notes:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Add licence and VirusTotal lookup to release notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: v1.0.0-fixed
         run: |
           set -euo pipefail
           file=LARP-OptiScaler-Updater.exe
