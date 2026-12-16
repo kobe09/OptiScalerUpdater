@@ -18,7 +18,7 @@ Close the game before installing or restoring. The updater checks running proces
 
 The updater queries the GitHub Releases APIs for the official [OptiScaler Nightly repository](https://github.com/optiscaler/OptiScaler-nightly), linked by [OptiScaler](https://github.com/optiscaler/OptiScaler), and [MFG Unlocker](https://github.com/dashdogy/MFG-Unlocker). It downloads only release assets from those repositories, verifies GitHub's SHA-256 digest when available, and validates archives before extracting. MFG Unlocker's `MFGUnlocker.dll` is installed as `OptiScaler\plugins\MFGUnlocker.asi`.
 
-The current OptiScaler INI accepts `upscaler` as the `FGInput` value; it does not accept `OptiFG` as a value. The updater sets `[FrameGen] FGInput=upscaler` and `FGOutput=xefg`, and sets `[Plugins] LoadAsiPlugins=true`. Existing INI settings and comments are retained where possible; only these required keys are changed.
+The current OptiScaler INI accepts `upscaler` as the `FGInput` value; The updater sets `[FrameGen] FGInput=upscaler` and `FGOutput=xefg`, and sets `[Plugins] LoadAsiPlugins=true`. Existing INI settings and comments are retained where possible; only these required keys are changed.
 
 The SharpCompress MIT license notice is embedded in the executable. MFG Unlocker itself is downloaded from its official release at install time and is not bundled with the updater.
 
