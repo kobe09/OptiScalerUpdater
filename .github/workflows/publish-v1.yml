@@ -1,0 +1,47 @@
+name: Publish verified v1 build
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v1.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'kobe09/OptiScalerUpdater'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE: b08e76ed08fb975943712bc44e6f82c2ffb85b8e
+    steps:
+      - name: Verify build and publish v1
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/49795792396 --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download 49795792396 -n OptiScaler-Updater-win-x64
+          file=OptiScaler-Updater.exe
+          test -s "$file"
+          file "$file" | grep 'PE32+'
+          hash=$(sha256sum "$file" | cut -d ' ' -f1)
+          cat > notes.md <<EOF
+          ## Windows x64
+          Download **$file** below and run it. Choose your GTA6 runner’s **bin** folder if prompted, then select **Install / Update OptiScaler**. Set the in-game upscaler to **DLSS**.
+
+          This release supports custom runner executable names, includes backup and restore, and adds clearer folder prompts and button icons.
+
+          ## Download verification
+          [Look up this executable on VirusTotal](https://www.virustotal.com/gui/file/$hash) · A report is available only if this file has been analysed.
+
+          SHA-256: \`$hash\`
+
+          ## Licence
+          [GNU GPL v3 or later](https://github.com/$GH_REPO/blob/v1/LICENSE) (GPL-3.0-or-later). Third-party components retain their own licences.
+          EOF
+          gh release create v1 "$file" --target "$SOURCE" --latest --title "OptiScaler Updater v1" --notes-file notes.md
+          test "$(gh api repos/$GH_REPO/commits/v1 --jq .sha)" = "$SOURCE"
+          gh release download v1 -p "$file" -D verified
+          cmp "$file" "verified/$file"
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v1
+      - name: Remove superseded release and keep its Git tag
+        run: gh release delete v1.0.0-fixed --yes
