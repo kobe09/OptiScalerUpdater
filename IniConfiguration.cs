@@ -16,6 +16,10 @@ internal static class IniConfiguration
             {
                 ["FGInput"] = "upscaler",
                 ["FGOutput"] = "xefg"
+            },
+            ["XeFG"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["InterpolationCount"] = "2"
             }
         };
 
