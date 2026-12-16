@@ -1,0 +1,68 @@
+name: Rebuild v1 with XeFG 3x
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/rebuild-v1.yml']
+permissions:
+  contents: read
+env:
+  SOURCE: 94559a5ce95ca891e76487b7f0472b6e16eef2e4
+  OLD: b08e76ed08fb975943712bc44e6f82c2ffb85b8e
+  FILE: OptiScaler-Updater.exe
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet publish OptiScalerUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+      - uses: actions/upload-artifact@v6
+        with:
+          name: v1-win-x64
+          path: publish/OptiScaler-Updater.exe
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: v1-win-x64
+      - name: Replace and verify v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          api=repos/$GH_REPO
+          test "$(gh api "$api/git/ref/tags/v1" --jq .object.sha)" = "$OLD"
+          file "$FILE" | grep 'PE32+'
+          gh release download v1 -p "$FILE" -D old
+          gh release view v1 --json body --jq .body > original.md
+          prev=$(sha256sum "old/$FILE" | cut -d' ' -f1)
+          hash=$(sha256sum "$FILE" | cut -d' ' -f1)
+          grep -q "$prev" original.md
+          sed -e "s/$prev/$hash/g" -e '/^## Download verification/i Installs and updates now set XeFG InterpolationCount to 2 (3× frame generation).\n' original.md > notes.md
+          grep -q "gui/file/$hash" notes.md
+          rollback() {
+            gh release upload v1 "old/$FILE" --clobber
+            gh release edit v1 --notes-file original.md
+            gh api -X PATCH "$api/git/refs/tags/v1" -f sha="$OLD" -F force=true
+          }
+          gh api -X PATCH "$api/git/refs/tags/v1" -f sha="$SOURCE" -F force=false
+          trap rollback ERR
+          gh release upload v1 "$FILE" --clobber
+          gh release edit v1 --notes-file notes.md
+          gh release download v1 -p "$FILE" -D verified
+          cmp "$FILE" "verified/$FILE"
+          test "$(gh api "$api/git/ref/tags/v1" --jq .object.sha)" = "$SOURCE"
+          gh release view v1 --json body --jq .body | grep -q "$hash"
+          trap - ERR
+          echo "$hash"
