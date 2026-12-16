@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace LarpOptiScalerUpdater;
+namespace OptiScalerUpdater;
 
 internal static class MfgUnlockerExtractor
 {

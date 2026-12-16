@@ -1,4 +1,4 @@
-namespace LarpOptiScalerUpdater;
+namespace OptiScalerUpdater;
 
 internal static class Program
 {

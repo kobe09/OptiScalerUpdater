@@ -1,6 +1,6 @@
 using System.Drawing;
 
-namespace LarpOptiScalerUpdater;
+namespace OptiScalerUpdater;
 
 internal sealed class MainForm : Form
 {
@@ -50,11 +50,11 @@ internal sealed class MainForm : Form
 
         try
         {
-            _installationDirectory = LarpDirectoryValidator.FindInitialDirectory(
+            _installationDirectory = RunnerDirectoryValidator.FindInitialDirectory(
                 AppContext.BaseDirectory, savedDirectory);
             if (_installationDirectory is not null)
             {
-                _directoryIdentifiers = LarpDirectoryValidator.GetIdentifiers(_installationDirectory);
+                _directoryIdentifiers = RunnerDirectoryValidator.GetIdentifiers(_installationDirectory);
             }
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
@@ -64,7 +64,7 @@ internal sealed class MainForm : Form
             _directoryIdentifiers = [];
         }
 
-        Text = "LARP OptiScaler Updater";
+        Text = "OptiScaler Updater";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(640, 700);
         ClientSize = new Size(720, 750);
@@ -77,7 +77,7 @@ internal sealed class MainForm : Form
         BuildInterface();
         RefreshInstallationInfo();
         SetStatus(_installationDirectory is null
-            ? "Select a valid LARP installation directory."
+            ? "Select a valid runner installation directory."
             : "Checking the latest releases...");
         UpdateButtons();
         Shown += OnShown;
@@ -116,7 +116,7 @@ internal sealed class MainForm : Form
 
         var title = new Label
         {
-            Text = "LARP OptiScaler Updater",
+            Text = "OptiScaler Updater",
             Font = new Font("Segoe UI Semibold", 18, FontStyle.Bold),
             ForeColor = Color.White,
             Dock = DockStyle.Fill,
@@ -125,7 +125,7 @@ internal sealed class MainForm : Form
         root.Controls.Add(title, 0, 0);
 
         var locationPanel = CreateCard();
-        locationPanel.Controls.Add(CreateFieldLabel("LARP installation directory", 14, 11));
+        locationPanel.Controls.Add(CreateFieldLabel("Runner installation directory", 14, 11));
         _directoryValue.Text = _installationDirectory;
         _directoryValue.Font = new Font("Segoe UI", 9);
         _directoryValue.ForeColor = MutedColor;
@@ -280,11 +280,11 @@ internal sealed class MainForm : Form
 
         if (_installationDirectory is null)
         {
-            AddLog("No valid LARP directory was detected; asking the user to select one.");
+            AddLog("No valid runner directory was detected; asking the user to select one.");
             var selectedDirectory = ShowDirectoryPicker();
             if (selectedDirectory is null)
             {
-                SetStatus("No directory selected. Use Browse... to choose a valid LARP installation.");
+                SetStatus("No directory selected. Use Browse... to choose a valid runner installation.");
                 UpdateButtons();
                 return;
             }
@@ -384,23 +384,23 @@ internal sealed class MainForm : Form
         if (_directoryIdentifiers.Count == 1 &&
             MessageBox.Show(
                 this,
-                $"Only one known LARP identifier was found ({_directoryIdentifiers[0]}).\r\n\r\n" +
+                $"Only one possible runner identifier was found ({_directoryIdentifiers[0]}).\r\n\r\n" +
                 "This may be an unrelated game folder. Continue installing here?",
                 "Confirm installation directory",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes)
         {
-            AddLog("Installation cancelled because the folder has only one LARP identifier.");
+            AddLog("Installation cancelled because the folder has only one runner identifier.");
             return;
         }
 
-        if (InstallationManager.IsLarpRunning(installationDirectory))
+        if (InstallationManager.IsRunnerRunning(installationDirectory))
         {
             MessageBox.Show(
                 this,
-                "Close the LARP game before installing or updating OptiScaler.",
-                "LARP is running",
+                "Close the game and runner before installing or updating OptiScaler.",
+                "Runner is running",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -479,12 +479,12 @@ internal sealed class MainForm : Form
             return;
         }
 
-        if (InstallationManager.IsLarpRunning(installationDirectory))
+        if (InstallationManager.IsRunnerRunning(installationDirectory))
         {
             MessageBox.Show(
                 this,
-                "Close the LARP game before restoring an OptiScaler backup.",
-                "LARP is running",
+                "Close the game and runner before restoring an OptiScaler backup.",
+                "Runner is running",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -568,7 +568,7 @@ internal sealed class MainForm : Form
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "Select the LARP bin folder or its parent game folder.",
+            Description = "Select the runner bin folder or its parent game folder.",
             UseDescriptionForTitle = true,
             ShowNewFolderButton = false,
             SelectedPath = _installationDirectory ?? AppContext.BaseDirectory
@@ -578,7 +578,7 @@ internal sealed class MainForm : Form
         {
             try
             {
-                var resolvedDirectory = LarpDirectoryValidator.ResolveSelection(dialog.SelectedPath);
+                var resolvedDirectory = RunnerDirectoryValidator.ResolveSelection(dialog.SelectedPath);
                 if (resolvedDirectory is not null)
                 {
                     return resolvedDirectory;
@@ -586,8 +586,8 @@ internal sealed class MainForm : Form
 
                 MessageBox.Show(
                     this,
-                    LarpDirectoryValidator.GetValidationError(dialog.SelectedPath),
-                    "Invalid LARP directory",
+                    RunnerDirectoryValidator.GetValidationError(dialog.SelectedPath),
+                    "Invalid runner directory",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
@@ -609,12 +609,12 @@ internal sealed class MainForm : Form
     private void SetInstallationDirectory(string directory)
     {
         _installationDirectory = Path.GetFullPath(directory);
-        _directoryIdentifiers = LarpDirectoryValidator.GetIdentifiers(_installationDirectory);
+        _directoryIdentifiers = RunnerDirectoryValidator.GetIdentifiers(_installationDirectory);
         RefreshInstallationInfo();
         SetStatus(_directoryIdentifiers.Count == 1
             ? "Directory selected. Confirmation will be required before installing."
-            : "LARP installation directory selected.");
-        AddLog("Selected LARP directory: " + _installationDirectory);
+            : "Runner installation directory selected.");
+        AddLog("Selected runner directory: " + _installationDirectory);
 
         try
         {
@@ -645,17 +645,17 @@ internal sealed class MainForm : Form
 
         try
         {
-            var resolvedDirectory = LarpDirectoryValidator.ResolveSelection(_installationDirectory);
+            var resolvedDirectory = RunnerDirectoryValidator.ResolveSelection(_installationDirectory);
             if (resolvedDirectory is null)
             {
-                var error = LarpDirectoryValidator.GetValidationError(_installationDirectory);
+                var error = RunnerDirectoryValidator.GetValidationError(_installationDirectory);
                 _installationDirectory = null;
                 _directoryIdentifiers = [];
                 RefreshInstallationInfo();
                 SetStatus(error);
                 AddLog(error);
                 UpdateButtons();
-                MessageBox.Show(this, error, "LARP directory is no longer valid",
+                MessageBox.Show(this, error, "Runner directory is no longer valid",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
@@ -666,7 +666,7 @@ internal sealed class MainForm : Form
             }
             else
             {
-                _directoryIdentifiers = LarpDirectoryValidator.GetIdentifiers(resolvedDirectory);
+                _directoryIdentifiers = RunnerDirectoryValidator.GetIdentifiers(resolvedDirectory);
             }
 
             return true;
@@ -674,11 +674,11 @@ internal sealed class MainForm : Form
         catch (Exception exception) when (
             exception is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            SetStatus("The selected LARP directory could not be validated.");
+            SetStatus("The selected runner directory could not be validated.");
             AddLog("Directory revalidation failed: " + exception.Message);
             MessageBox.Show(
                 this,
-                "The selected LARP directory could not be validated.\r\n\r\n" + exception.Message,
+                "The selected runner directory could not be validated.\r\n\r\n" + exception.Message,
                 "Directory validation failed",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);

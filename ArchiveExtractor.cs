@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using SharpCompress.Archives;
 
-namespace LarpOptiScalerUpdater;
+namespace OptiScalerUpdater;
 
 internal static class ArchiveExtractor
 {

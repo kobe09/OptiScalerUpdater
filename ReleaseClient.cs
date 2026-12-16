@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace LarpOptiScalerUpdater;
+namespace OptiScalerUpdater;
 
 internal sealed record ReleaseAsset(
     string Version,
@@ -41,7 +41,7 @@ internal sealed class ReleaseClient : IDisposable
         {
             Timeout = TimeSpan.FromMinutes(15)
         };
-        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("LARP-OptiScaler-Updater/1.0");
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("OptiScaler-Updater/1.0");
         _httpClient.DefaultRequestHeaders.Accept.Add(
             new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
     }

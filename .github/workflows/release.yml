@@ -20,11 +20,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Publish Windows x64 executable
-        run: dotnet publish LarpOptiScalerUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+        run: dotnet publish OptiScalerUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
       - uses: actions/upload-artifact@v6
         with:
-          name: LARP-OptiScaler-Updater-win-x64
-          path: publish/LARP-OptiScaler-Updater.exe
+          name: OptiScaler-Updater-win-x64
+          path: publish/OptiScaler-Updater.exe
           if-no-files-found: error
 
   release:
@@ -36,18 +36,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: LARP-OptiScaler-Updater-win-x64
+          name: OptiScaler-Updater-win-x64
       - name: Create release or attach to existing release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          file=LARP-OptiScaler-Updater.exe
+          file=OptiScaler-Updater.exe
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$file"
           else
-            gh release create "$TAG" "$file" --verify-tag --title "LARP OptiScaler Updater $TAG" --generate-notes
+            gh release create "$TAG" "$file" --verify-tag --title "OptiScaler Updater $TAG" --generate-notes
           fi
       - name: Add licence and VirusTotal lookup to release notes
         env:
@@ -56,7 +56,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          file=LARP-OptiScaler-Updater.exe
+          file=OptiScaler-Updater.exe
           gh release download "$TAG" --pattern "$file" --dir published
           hash=$(sha256sum "published/$file" | cut -d ' ' -f1)
           gh release view "$TAG" --json body --jq '.body // ""' > notes.md

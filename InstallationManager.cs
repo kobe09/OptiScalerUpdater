@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.ComponentModel;
 using System.Text.Json;
 
-namespace LarpOptiScalerUpdater;
+namespace OptiScalerUpdater;
 
 internal sealed record UpdaterProgress(string Message, int Percentage);
 
@@ -28,9 +28,9 @@ internal sealed class InstallationManager
 
     internal static string? ValidateInstallationDirectory(string directory)
     {
-        return LarpDirectoryValidator.IsValidBinDirectory(directory)
+        return RunnerDirectoryValidator.IsValidBinDirectory(directory)
             ? null
-            : LarpDirectoryValidator.GetValidationError(directory);
+            : RunnerDirectoryValidator.GetValidationError(directory);
     }
 
     internal static InstalledInfo GetInstalledInfo(string directory)
@@ -79,7 +79,7 @@ internal sealed class InstallationManager
         return $"MFG Unlocker {versionText}";
     }
 
-    internal static bool IsLarpRunning(string installationDirectory)
+    internal static bool IsRunnerRunning(string installationDirectory)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installationDirectory));
         var rootPrefix = root + Path.DirectorySeparatorChar;
@@ -113,7 +113,7 @@ internal sealed class InstallationManager
                 }
                 catch (InvalidOperationException)
                 {
-                    if (string.Equals(processName, "larp", StringComparison.OrdinalIgnoreCase))
+                    if (File.Exists(Path.Combine(root, processName + ".exe")))
                     {
                         return true;
                     }
@@ -122,7 +122,7 @@ internal sealed class InstallationManager
                 }
                 catch (Win32Exception)
                 {
-                    if (string.Equals(processName, "larp", StringComparison.OrdinalIgnoreCase))
+                    if (File.Exists(Path.Combine(root, processName + ".exe")))
                     {
                         return true;
                     }
@@ -131,7 +131,7 @@ internal sealed class InstallationManager
                 }
                 catch (NotSupportedException)
                 {
-                    if (string.Equals(processName, "larp", StringComparison.OrdinalIgnoreCase))
+                    if (File.Exists(Path.Combine(root, processName + ".exe")))
                     {
                         return true;
                     }
@@ -186,7 +186,7 @@ internal sealed class InstallationManager
         EnsureValidAndGameClosed(installationDirectory);
 
         var temporaryDirectory = Path.Combine(
-            Path.GetTempPath(), "LarpOptiScalerUpdater-" + Guid.NewGuid().ToString("N"));
+            Path.GetTempPath(), "OptiScalerUpdater-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporaryDirectory);
         var archivePath = Path.Combine(temporaryDirectory, release.AssetName);
         var mfgArchivePath = Path.Combine(temporaryDirectory, mfgRelease.AssetName);
@@ -447,7 +447,7 @@ internal sealed class InstallationManager
     private static string CreateTemporarySnapshot(string installationDirectory)
     {
         var snapshotRoot = Path.Combine(
-            Path.GetTempPath(), "LarpOptiScalerRestore-" + Guid.NewGuid().ToString("N"));
+            Path.GetTempPath(), "OptiScalerRestore-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(snapshotRoot);
         var snapshotDirectory = Path.Combine(snapshotRoot, "snapshot");
         Directory.CreateDirectory(snapshotDirectory);
@@ -640,10 +640,10 @@ internal sealed class InstallationManager
             }
         }
 
-        if (IsLarpRunning(installationDirectory))
+        if (IsRunnerRunning(installationDirectory))
         {
             throw new InvalidOperationException(
-                "Close the LARP game before installing or restoring OptiScaler.");
+                "Close the game and runner before installing or restoring OptiScaler.");
         }
     }
 

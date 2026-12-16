@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace LarpOptiScalerUpdater;
+namespace OptiScalerUpdater;
 
 internal static class IniConfiguration
 {

@@ -1,12 +1,11 @@
 using System.Text.Json;
 
-namespace LarpOptiScalerUpdater;
+namespace OptiScalerUpdater;
 
-internal static class LarpDirectoryValidator
+internal static class RunnerDirectoryValidator
 {
     private static readonly string[] FileIdentifiers =
     [
-        "larp.exe",
         "launch.ps1",
         "configure.ps1"
     ];
@@ -34,6 +33,14 @@ internal static class LarpDirectoryValidator
             entries.Any(path =>
                 string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase) &&
                 Directory.Exists(path))));
+        if (matches.Count == 0 && entries.Any(path =>
+            File.Exists(path) &&
+            string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(Path.GetFileName(path), "OptiScaler-Updater.exe", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            matches.Add("possible runner executable");
+        }
         return matches;
     }
 
@@ -79,11 +86,11 @@ internal static class LarpDirectoryValidator
     {
         if (!Directory.Exists(directory))
         {
-            return "The selected directory is unavailable. Choose the LARP bin folder or its parent game folder.";
+            return "The selected directory is unavailable. Choose the runner bin folder or its parent game folder.";
         }
 
-        return "No valid LARP bin folder was found. Select a bin directory containing at least one of " +
-               "larp.exe, launch.ps1, configure.ps1, fsr, or D3D12, or choose its parent game folder.";
+        return "No valid runner bin folder was found. Select a bin directory containing at least one of " +
+               "a runner executable, launch.ps1, configure.ps1, fsr, or D3D12, or choose its parent game folder.";
     }
 }
 
@@ -98,7 +105,7 @@ internal sealed class UpdaterSettings
 
     internal static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "LARP OptiScaler Updater",
+        "OptiScaler Updater",
         "settings.json");
 
     internal static UpdaterSettings Load(string? path = null)
