@@ -6,6 +6,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>OptiScaler-Updater</AssemblyName>
     <RootNamespace>OptiScalerUpdater</RootNamespace>
+    <ApplicationIcon>Updater.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -88,9 +88,38 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             _releaseClient.Dispose();
+            foreach (var image in _icons) image.Dispose();
         }
 
         base.Dispose(disposing);
+    }
+
+    private readonly List<Image> _icons = new();
+
+    private void ApplyIcons()
+    {
+        foreach (var image in _icons) image.Dispose();
+        _icons.Clear();
+        void SetGlyph(Button button, string symbol)
+        {
+            int size = LogicalToDeviceUnits(18);
+            var image = new Bitmap(size, size);
+            using var graphics = Graphics.FromImage(image);
+            graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using var font = new Font("Segoe MDL2 Assets", size * .84f, GraphicsUnit.Pixel);
+            using var brush = new SolidBrush(button.ForeColor);
+            using var format = new StringFormat { Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+            graphics.DrawString(symbol, font, brush, new RectangleF(0, 0, size, size), format);
+            _icons.Add(image);
+            button.Image = image;
+            button.TextImageRelation = TextImageRelation.ImageBeforeText;
+            button.ImageAlign = button == _logButton ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter;
+        }
+        SetGlyph(_browseButton, "\uE8B7"); // Folder
+        SetGlyph(_installButton, "\uE896"); // Download
+        SetGlyph(_restoreButton, "\uE7A7"); // History
+        SetGlyph(_logButton, "\uEA37"); // List
     }
 
     private void BuildInterface()
@@ -122,7 +151,21 @@ internal sealed class MainForm : Form
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft
         };
-        root.Controls.Add(title, 0, 0);
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        if (Icon != null)
+        {
+            using var scaled = new Icon(Icon, 32, 32);
+            var logo = scaled.ToBitmap();
+            var header = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            title.Padding = Padding.Empty;
+            var badge = new PictureBox { Image = logo, SizeMode = PictureBoxSizeMode.CenterImage,
+                Dock = DockStyle.Left, Width = 44 };
+            badge.Disposed += (_, _) => logo.Dispose();
+            header.Controls.Add(title);
+            header.Controls.Add(badge);
+            root.Controls.Add(header, 0, 0);
+        }
+        else root.Controls.Add(title, 0, 0);
 
         var locationPanel = CreateCard();
         locationPanel.Controls.Add(CreateFieldLabel("Runner installation directory", 14, 11));
@@ -236,6 +279,8 @@ internal sealed class MainForm : Form
         _logButton.Dock = DockStyle.Fill;
         _logButton.Click += (_, _) => ToggleLog();
         root.Controls.Add(_logButton, 0, 7);
+        ApplyIcons();
+        DpiChanged += (_, _) => ApplyIcons();
 
         _logPanel.Dock = DockStyle.Fill;
         _logPanel.Height = 0;
