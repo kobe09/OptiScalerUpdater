@@ -24,18 +24,16 @@ The SharpCompress MIT license notice is embedded in the executable. MFG Unlocker
 
 ## Build
 
-Install the .NET 10 SDK on Windows, then run:
+From the repository root on Windows with the .NET 10 SDK, run
 
 ```powershell
-dotnet publish .\OptiScalerUpdater\LarpOptiScalerUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o .\OptiScalerUpdater\publish
+dotnet publish LarpOptiScalerUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 ```
 
-The standalone x64 executable is written to `OptiScalerUpdater\publish\LARP-OptiScaler-Updater.exe`.
+The standalone executable is written to `publish\LARP-OptiScaler-Updater.exe`.
 
-Run the focused Windows tests with:
+## Release
 
-```powershell
-dotnet test .\OptiScalerUpdater.Tests\LarpOptiScalerUpdater.Tests.csproj -c Release
-```
+To test the build without publishing, select **Actions → Build and release updater → Run workflow**.
 
-The GitHub Actions workflow builds on Windows and attaches the executable to releases created by pushing a version tag such as `v1.0.0`.
+Push a version tag such as `v1.0.0` to build and publish the executable as a GitHub Release. If the release already exists, the workflow attaches the executable without replacing existing assets.
