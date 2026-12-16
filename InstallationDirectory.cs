@@ -84,13 +84,11 @@ internal static class RunnerDirectoryValidator
 
     internal static string GetValidationError(string directory)
     {
-        if (!Directory.Exists(directory))
-        {
-            return "The selected directory is unavailable. Choose the runner bin folder or its parent game folder.";
-        }
-
-        return "No valid runner bin folder was found. Select a bin directory containing at least one of " +
-               "a runner executable, launch.ps1, configure.ps1, fsr, or D3D12, or choose its parent game folder.";
+        var reason = Directory.Exists(directory)
+            ? "We couldn't find the game files here."
+            : "We can't open this folder.";
+        return reason + "\r\n\r\nOpen your GTA6 runner folder and select the folder named bin." +
+               "\r\n\r\nExample: D:\\Games\\MyRunner\\bin";
     }
 }
 

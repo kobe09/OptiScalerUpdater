@@ -77,7 +77,7 @@ internal sealed class MainForm : Form
         BuildInterface();
         RefreshInstallationInfo();
         SetStatus(_installationDirectory is null
-            ? "Select a valid runner installation directory."
+            ? "Click Browse to choose your bin folder."
             : "Checking the latest releases...");
         UpdateButtons();
         Shown += OnShown;
@@ -168,7 +168,7 @@ internal sealed class MainForm : Form
         else root.Controls.Add(title, 0, 0);
 
         var locationPanel = CreateCard();
-        locationPanel.Controls.Add(CreateFieldLabel("Runner installation directory", 14, 11));
+        locationPanel.Controls.Add(CreateFieldLabel("Game folder (bin)", 14, 11));
         _directoryValue.Text = _installationDirectory;
         _directoryValue.Font = new Font("Segoe UI", 9);
         _directoryValue.ForeColor = MutedColor;
@@ -329,7 +329,7 @@ internal sealed class MainForm : Form
             var selectedDirectory = ShowDirectoryPicker();
             if (selectedDirectory is null)
             {
-                SetStatus("No directory selected. Use Browse... to choose a valid runner installation.");
+                SetStatus("Click Browse to choose your bin folder.");
                 UpdateButtons();
                 return;
             }
@@ -429,9 +429,9 @@ internal sealed class MainForm : Form
         if (_directoryIdentifiers.Count == 1 &&
             MessageBox.Show(
                 this,
-                $"Only one possible runner identifier was found ({_directoryIdentifiers[0]}).\r\n\r\n" +
-                "This may be an unrelated game folder. Continue installing here?",
-                "Confirm installation directory",
+                $"We couldn't confirm this is your GTA6 runner folder.\r\n\r\n{installationDirectory}\r\n\r\n" +
+                "Install OptiScaler here anyway?",
+                "Is this the right folder?",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -578,7 +578,7 @@ internal sealed class MainForm : Form
 
     private void RefreshInstallationInfo()
     {
-        _directoryValue.Text = _installationDirectory ?? "No valid installation directory selected";
+        _directoryValue.Text = _installationDirectory ?? "No folder selected";
         if (_installationDirectory is null)
         {
             _installedValue.Text = "Unavailable";
@@ -613,7 +613,7 @@ internal sealed class MainForm : Form
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "Select the runner bin folder or its parent game folder.",
+            Description = "Open your GTA6 runner folder and select the folder named bin.",
             UseDescriptionForTitle = true,
             ShowNewFolderButton = false,
             SelectedPath = _installationDirectory ?? AppContext.BaseDirectory
@@ -632,7 +632,7 @@ internal sealed class MainForm : Form
                 MessageBox.Show(
                     this,
                     RunnerDirectoryValidator.GetValidationError(dialog.SelectedPath),
-                    "Invalid runner directory",
+                    "Choose the bin folder",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
@@ -657,8 +657,8 @@ internal sealed class MainForm : Form
         _directoryIdentifiers = RunnerDirectoryValidator.GetIdentifiers(_installationDirectory);
         RefreshInstallationInfo();
         SetStatus(_directoryIdentifiers.Count == 1
-            ? "Directory selected. Confirmation will be required before installing."
-            : "Runner installation directory selected.");
+            ? "Check the folder above before installing."
+            : "Game folder selected.");
         AddLog("Selected runner directory: " + _installationDirectory);
 
         try
@@ -700,7 +700,7 @@ internal sealed class MainForm : Form
                 SetStatus(error);
                 AddLog(error);
                 UpdateButtons();
-                MessageBox.Show(this, error, "Runner directory is no longer valid",
+                MessageBox.Show(this, error, "Choose the bin folder again",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
