@@ -33,12 +33,6 @@ dotnet publish OptiScalerUpdater.csproj -c Release -r win-x64 --self-contained t
 
 The standalone executable is written to `publish\OptiScaler-Updater.exe`.
 
-## Release
-
-To test the build without publishing, select **Actions → Build and release updater → Run workflow**.
-
-Push a version tag such as `v1.0.0` to build and publish the executable as a GitHub Release. If the release already exists, the workflow attaches the executable without replacing existing assets.
-
 ## Licence
 
 OptiScaler Updater is licensed under the [GNU General Public License, version 3 or later](LICENSE) (`GPL-3.0-or-later`). This applies to the updater, including v1.0.0-fixed. Third-party components retain their own licences. See [third-party notices](THIRD_PARTY_NOTICES.txt).
