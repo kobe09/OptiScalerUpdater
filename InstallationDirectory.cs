@@ -85,10 +85,11 @@ internal static class RunnerDirectoryValidator
     internal static string GetValidationError(string directory)
     {
         var reason = Directory.Exists(directory)
-            ? "We couldn't find the game files here."
+            ? "We couldn't find the game runner files here."
             : "We can't open this folder.";
         return reason + "\r\n\r\nOpen your GTA6 runner folder and select the folder named bin." +
-               "\r\n\r\nExample: D:\\Games\\MyRunner\\bin";
+               "\r\n\r\nExample: D:\\Games\\MyRunner\\bin" +
+               "\r\nExample: C:\\Gta6\\Larp\\bin";
     }
 }
 
