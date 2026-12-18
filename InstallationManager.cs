@@ -16,9 +16,42 @@ internal sealed class InstallationManager
     [
         "dxgi.dll",
         "OptiScaler.dll",
-        "OptiScaler.ini"
+        "OptiScaler.ini", "nvngx.dll_dlssnr.dll", "nvngx_dlssnr.dll"
     ];
+    internal static bool IsUnlocked(string dir) =>
+        File.Exists(Path.Combine(dir, "OptiScaler", "dlssg_sm86", "dlssg_sm86.dll"));
 
+    internal static void ExtractBundle(string archive, string target)
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(archive);
+        var proxy = zip.Entries.Single(e => e.Name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase));
+        var prefix = proxy.FullName[..^proxy.Name.Length];
+        Directory.CreateDirectory(target);
+        long remaining = 3L << 30;
+        foreach (var entry in zip.Entries)
+        {
+            if (!entry.FullName.StartsWith(prefix) || entry.Name.Length == 0) continue;
+            var name = entry.FullName[prefix.Length..].Replace('\\','/');
+            if (!ManagedFiles.Contains(name, StringComparer.OrdinalIgnoreCase) &&
+                !name.StartsWith("OptiScaler/", StringComparison.OrdinalIgnoreCase) &&
+                !name.StartsWith("Licenses/", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.StartsWith("OptiScaler/dlssg_sm86/dlssg_sm86/sr/", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("OptiScaler/dlssg_sm86/dlssg_sm86/rr/", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Split('/').Any(p => p.Length == 0 || p.EndsWith('.') || p.EndsWith(' ') ||
+                p.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) || (remaining -= entry.Length) < 0)
+                throw new InvalidDataException("Invalid standalone archive.");
+            if (name.StartsWith("Licenses/", StringComparison.OrdinalIgnoreCase)) name = "OptiScaler/" + name;
+            var file = Path.Combine(target, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            using var input = entry.Open();
+            using var output = File.Open(file, FileMode.CreateNew);
+            input.CopyTo(output);
+        }
+        if (!IsUnlocked(target) || ManagedFiles.Where(n => n != "OptiScaler.dll")
+            .Any(n => !File.Exists(Path.Combine(target,n)) || new FileInfo(Path.Combine(target,n)).Length == 0))
+            throw new InvalidDataException("Incomplete DLSS Unlocked standalone package.");
+        File.Move(Path.Combine(target,"dxgi.dll"), Path.Combine(target,"OptiScaler.dll"));
+    }
     private readonly ReleaseClient _releaseClient;
 
     internal InstallationManager(ReleaseClient releaseClient)
@@ -57,7 +90,7 @@ internal sealed class InstallationManager
                 ? version.FileVersion
                 : "version unavailable";
         var label = recognized
-            ? $"OptiScaler {versionText}"
+            ? (IsUnlocked(directory) ? $"DLSS Unlocked (OptiScaler {versionText})" : $"OptiScaler {versionText}")
             : $"dxgi.dll present ({versionText}; identity unverified)";
         return new InstalledInfo(true, label, recognized);
     }
@@ -155,7 +188,7 @@ internal sealed class InstallationManager
         return false;
     }
 
-    internal static string? GetLatestBackupDirectory(string installationDirectory)
+    internal static string? GetLatestBackupDirectory(string installationDirectory, bool uninstall = false)
     {
         var backupRoot = Path.Combine(installationDirectory, BackupFolderName);
         if (!Directory.Exists(backupRoot))
@@ -171,6 +204,7 @@ internal sealed class InstallationManager
         return Directory.EnumerateDirectories(backupRoot)
             .Select(TryReadBackup)
             .Where(backup => backup is not null)
+            .Where(b => !uninstall || (!b!.Manifest.Files["dxgi.dll"] && !b.Manifest.Files["OptiScaler.dll"] && !b.Manifest.OptiScalerDirectoryExists && b.Manifest.Files.Count == ManagedFiles.Length))
             .OrderByDescending(backup => backup!.CreatedUtc)
             .Select(backup => backup!.Directory)
             .FirstOrDefault();
@@ -179,7 +213,7 @@ internal sealed class InstallationManager
     internal async Task InstallAsync(
         string installationDirectory,
         ReleaseAsset release,
-        ReleaseAsset mfgRelease,
+        ReleaseAsset? mfgRelease,
         IProgress<UpdaterProgress> progress,
         CancellationToken cancellationToken)
     {
@@ -189,25 +223,38 @@ internal sealed class InstallationManager
             Path.GetTempPath(), "OptiScalerUpdater-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporaryDirectory);
         var archivePath = Path.Combine(temporaryDirectory, release.AssetName);
-        var mfgArchivePath = Path.Combine(temporaryDirectory, mfgRelease.AssetName);
+        var mfgArchivePath = Path.Combine(temporaryDirectory, mfgRelease?.AssetName ?? "unused");
         var extractedDirectory = Path.Combine(temporaryDirectory, "extracted");
         var mfgDirectory = Path.Combine(temporaryDirectory, "mfg");
 
         try
         {
-            progress.Report(new UpdaterProgress("Downloading the official Nightly archive...", 0));
+            var packageName = mfgRelease is null ? "DLSS Unlocked" : "OptiScaler";
+            progress.Report(new UpdaterProgress($"Downloading {packageName}...", 0));
             var downloadProgress = new Progress<long>(received =>
+
             {
                 var percentage = release.Size > 0
                     ? (int)Math.Clamp(received * 34d / release.Size, 0, 34)
                     : 0;
                 progress.Report(new UpdaterProgress(
-                    $"Downloading OptiScaler: {received / 1024d / 1024d:F1} MB", percentage));
+                    $"Downloading {packageName}: {received / 1024d / 1024d:F1} MB", percentage));
             });
             await _releaseClient.DownloadAsync(
                 release, archivePath, downloadProgress, cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
+            if (mfgRelease is null)
+            {
+                progress.Report(new UpdaterProgress("Extracting DLSS Unlocked...", 55));
+                await Task.Run(() => ExtractBundle(archivePath, extractedDirectory), cancellationToken);
+                File.Delete(archivePath);
+                progress.Report(new UpdaterProgress("Installing DLSS Unlocked...", 90));
+                await Task.Run(() => InstallFiles(installationDirectory, extractedDirectory, null,
+                    warning => progress.Report(new UpdaterProgress(warning, 100))), cancellationToken);
+                progress.Report(new UpdaterProgress($"Installed DLSS Unlocked {release.Version}", 100));
+                return;
+            }
             progress.Report(new UpdaterProgress("Downloading MFG Unlocker...", 35));
             var mfgDownloadProgress = new Progress<long>(received =>
             {
@@ -237,7 +284,7 @@ internal sealed class InstallationManager
             var extractedMfgPlugin = await Task.Run(
                 () => MfgUnlockerExtractor.ExtractPlugin(mfgArchivePath, mfgDirectory),
                 cancellationToken);
-            progress.Report(new UpdaterProgress("Backing up and installing OptiScaler and MFG Unlocker...", 90));
+            progress.Report(new UpdaterProgress("Installing OptiScaler and MFG Unlocker...", 90));
             await Task.Run(() =>
             {
                 EnsureValidAndGameClosed(installationDirectory);
@@ -272,10 +319,10 @@ internal sealed class InstallationManager
     internal async Task RestoreLatestBackupAsync(
         string installationDirectory,
         IProgress<UpdaterProgress> progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool uninstall = false)
     {
         EnsureValidAndGameClosed(installationDirectory);
-        var backupDirectory = GetLatestBackupDirectory(installationDirectory);
+        var backupDirectory = GetLatestBackupDirectory(installationDirectory, uninstall);
         if (backupDirectory is null)
         {
             throw new InvalidOperationException("No valid OptiScaler backup was found.");
@@ -285,6 +332,12 @@ internal sealed class InstallationManager
         await Task.Run(() =>
         {
             EnsureValidAndGameClosed(installationDirectory);
+            if (IsUnlocked(installationDirectory))
+            {
+                ReplaceUnlocked(installationDirectory, () => RestoreSnapshot(installationDirectory, backupDirectory),
+                    message => progress.Report(new UpdaterProgress(message, 100)));
+                return;
+            }
             var rollback = CreateTemporarySnapshot(installationDirectory);
             try
             {
@@ -307,7 +360,7 @@ internal sealed class InstallationManager
     private static void InstallFiles(
         string installationDirectory,
         string extractedDirectory,
-        string mfgPluginPath,
+        string? mfgPluginPath,
         Action<string> warning)
     {
         var workDirectory = Path.Combine(
@@ -318,16 +371,18 @@ internal sealed class InstallationManager
         try
         {
             var configPath = Path.Combine(installationDirectory, "OptiScaler.ini");
-            var configSource = File.Exists(configPath)
+            var bundled = mfgPluginPath is null;
+            var previousBundle = IsUnlocked(installationDirectory);
+            var configSource = bundled == previousBundle && File.Exists(configPath)
                 ? File.ReadAllBytes(configPath)
                 : File.ReadAllBytes(Path.Combine(extractedDirectory, "OptiScaler.ini"));
             File.WriteAllBytes(
                 Path.Combine(preparedDirectory, "OptiScaler.ini"),
-                IniConfiguration.ApplyRequiredSettings(configSource));
+                IniConfiguration.ApplyRequiredSettings(configSource, bundled));
 
             var oldOptiDirectory = Path.Combine(installationDirectory, "OptiScaler");
             var preparedOptiDirectory = Path.Combine(preparedDirectory, "OptiScaler");
-            if (Directory.Exists(oldOptiDirectory))
+            if (!bundled && !previousBundle && Directory.Exists(oldOptiDirectory))
             {
                 CopyDirectorySafely(oldOptiDirectory, preparedOptiDirectory);
             }
@@ -342,17 +397,20 @@ internal sealed class InstallationManager
                 CopyDirectorySafely(releaseOptiDirectory, preparedOptiDirectory, overwrite: true);
             }
 
-            var pluginDirectory = Path.Combine(preparedOptiDirectory, "plugins");
-            Directory.CreateDirectory(pluginDirectory);
-            File.Copy(
-                mfgPluginPath,
-                Path.Combine(pluginDirectory, "MFGUnlocker.asi"),
-                overwrite: true);
-
-            var backup = CreateBackup(installationDirectory);
-            try
+            if (mfgPluginPath != null)
             {
-                EnsureValidAndGameClosed(installationDirectory);
+                var plugins = Directory.CreateDirectory(Path.Combine(preparedOptiDirectory, "plugins"));
+                File.Copy(mfgPluginPath, Path.Combine(plugins.FullName, "MFGUnlocker.asi"), true);
+            }
+            EnsureValidAndGameClosed(installationDirectory);
+            void ApplyPackage()
+            {
+                foreach (var file in ManagedFiles.Skip(3))
+                {
+                    var destination = Path.Combine(installationDirectory, file);
+                    if (bundled) ReplaceFile(Path.Combine(extractedDirectory, file), destination);
+                    else if (previousBundle) DeleteFileIfExists(destination);
+                }
                 ReplaceDirectory(
                     Path.Combine(preparedDirectory, "OptiScaler"),
                     oldOptiDirectory);
@@ -363,6 +421,17 @@ internal sealed class InstallationManager
                 ReplaceFile(
                     Path.Combine(preparedDirectory, "OptiScaler.ini"),
                     Path.Combine(installationDirectory, "OptiScaler.ini"));
+            }
+            if (previousBundle)
+            {
+                ReplaceUnlocked(installationDirectory, ApplyPackage, warning);
+                return;
+            }
+
+            var backup = CreateBackup(installationDirectory);
+            try
+            {
+                ApplyPackage();
             }
             catch
             {
@@ -499,7 +568,7 @@ internal sealed class InstallationManager
             ?? throw new InvalidDataException("The selected backup is damaged or incomplete.");
         var snapshotDirectory = Path.Combine(backup.Directory, "snapshot");
 
-        foreach (var relative in ManagedFiles)
+        foreach (var relative in backup.Manifest.Files.Keys)
         {
             DeleteFileIfExists(Path.Combine(installationDirectory, relative));
         }
@@ -541,8 +610,8 @@ internal sealed class InstallationManager
             if (manifest is null ||
                 manifest.Files is null ||
                 manifest.CreatedUtc == default ||
-                manifest.Files.Count != ManagedFiles.Length ||
-                ManagedFiles.Any(relative => !manifest.Files.ContainsKey(relative)))
+                manifest.Files.Count is not (3 or 5) ||
+                ManagedFiles.Take(manifest.Files.Count).Any(relative => !manifest.Files.ContainsKey(relative)))
             {
                 return null;
             }
@@ -664,20 +733,60 @@ internal sealed class InstallationManager
 
     private static void ReplaceDirectory(string source, string destination)
     {
-        var temporary = destination + ".updater-new";
-        DeleteDirectoryIfExists(temporary);
-        try
-        {
-            CopyDirectorySafely(source, temporary);
-            DeleteDirectoryIfExists(destination);
-            Directory.Move(temporary, destination);
-        }
-        finally
-        {
-            DeleteDirectoryIfExists(temporary);
-        }
+        // Both paths are in the runner folder. Commit the staged tree without copying it again.
+        DeleteDirectoryIfExists(destination);
+        Directory.Move(source, destination);
     }
 
+    private static void ReplaceUnlocked(string directory, Action apply, Action<string> warn)
+    {
+        // Rename in place so a failed update can be reversed without duplicating the bundle.
+        var holding = Path.Combine(directory, ".OptiScalerRollback-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(holding);
+        var applying = false;
+        try
+        {
+            foreach (var file in ManagedFiles)
+            {
+                var path = Path.Combine(directory, file);
+                if (File.Exists(path)) File.Move(path, Path.Combine(holding, file));
+            }
+            Directory.Move(Path.Combine(directory, "OptiScaler"), Path.Combine(holding, "OptiScaler"));
+            applying = true;
+            apply();
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                if (applying)
+                {
+                    DeleteDirectoryIfExists(Path.Combine(directory, "OptiScaler"));
+                    foreach (var file in ManagedFiles) DeleteFileIfExists(Path.Combine(directory, file));
+                }
+                foreach (var file in ManagedFiles)
+                {
+                    var saved = Path.Combine(holding, file);
+                    if (File.Exists(saved)) File.Move(saved, Path.Combine(directory, file));
+                }
+                var modules = Path.Combine(holding, "OptiScaler");
+                if (Directory.Exists(modules)) Directory.Move(modules, Path.Combine(directory, "OptiScaler"));
+                Directory.Delete(holding);
+            }
+            catch (Exception rollback)
+            {
+                throw new IOException($"Recovery incomplete. Remaining original files are in {holding}.",
+                    new AggregateException(failure, rollback));
+            }
+            throw;
+        }
+
+        try { DeleteDirectoryIfExists(holding); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            warn($"Could not remove previous DLSS Unlocked files in {holding}: {ex.Message}");
+        }
+    }
     private static void CopyFileSafely(string source, string destination)
     {
         RejectReparsePoint(source);

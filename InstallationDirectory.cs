@@ -6,7 +6,7 @@ internal static class RunnerDirectoryValidator
 {
     private static readonly string[] FileIdentifiers =
     [
-        "launch.ps1",
+        "larp.exe", "launch.ps1",
         "configure.ps1"
     ];
 
@@ -47,7 +47,7 @@ internal static class RunnerDirectoryValidator
     internal static string? ResolveSelection(string selectedDirectory)
     {
         var fullPath = Path.GetFullPath(selectedDirectory);
-        if (IsValidBinDirectory(fullPath))
+        if (IsValidBinDirectory(fullPath) && (GetIdentifiers(fullPath)[0] != "possible runner executable" || !IsValidBinDirectory(Path.Combine(fullPath, "bin"))))
         {
             return fullPath;
         }
@@ -56,43 +56,21 @@ internal static class RunnerDirectoryValidator
         return IsValidBinDirectory(binDirectory) ? binDirectory : null;
     }
 
-    internal static string? FindInitialDirectory(string executableDirectory, string? savedDirectory)
+    internal static string? FindInitialDirectory(string executableDirectory)
     {
-        var executablePath = Path.GetFullPath(executableDirectory);
-        if (IsValidBinDirectory(executablePath))
-        {
-            return executablePath;
-        }
-
-        var siblingBin = Path.Combine(executablePath, "bin");
-        if (IsValidBinDirectory(siblingBin))
-        {
-            return siblingBin;
-        }
-
-        return string.IsNullOrWhiteSpace(savedDirectory)
-            ? null
-            : ResolveSelection(savedDirectory);
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(executableDirectory));
+        var ids = GetIdentifiers(path);
+        if (ids.Count > 0 && (ids[0] != "possible runner executable" ||
+            Path.GetFileName(path).Equals("bin", StringComparison.OrdinalIgnoreCase))) return path;
+        var bin = Path.Combine(path, "bin");
+        return IsValidBinDirectory(bin) ? bin : null;
     }
 
-    internal static bool IsValidBinDirectory(string directory) =>
-        string.Equals(
-            Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory))),
-            "bin",
-            StringComparison.OrdinalIgnoreCase) &&
-        GetIdentifiers(directory).Count > 0;
+    internal static bool IsValidBinDirectory(string directory) => GetIdentifiers(directory).Count > 0;
 
-    internal static string GetValidationError(string directory)
-    {
-        var reason = Directory.Exists(directory)
-            ? "We couldn't find the game runner files here."
-            : "We can't open this folder.";
-        return reason + "\r\n\r\nOpen your GTA6 runner folder and select the folder named bin." +
-               "\r\n\r\nExample: D:\\Games\\MyRunner\\bin" +
-               "\r\nExample: C:\\Gta6\\Larp\\bin";
-    }
+    internal static string GetValidationError(string directory) =>
+        "Select a runner folder containing the game executable, launch.ps1, configure.ps1, fsr or D3D12.";
 }
-
 internal sealed class UpdaterSettings
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -100,7 +78,7 @@ internal sealed class UpdaterSettings
         PropertyNameCaseInsensitive = true
     };
 
-    public string? InstallationDirectory { get; set; }
+    public bool Unlocked { get; set; }
 
     internal static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

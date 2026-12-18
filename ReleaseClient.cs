@@ -16,11 +16,17 @@ internal sealed record ReleaseAsset(
 internal sealed class ReleaseClient : IDisposable
 {
     private const string OptiScalerRepository = "optiscaler/OptiScaler-nightly";
+    private const string Bundle = "ShyVortex/dlss-unlocked";
+    private static bool IsBundle(string name) =>
+        name.StartsWith("dlss-unlocked-standalone-", StringComparison.OrdinalIgnoreCase) &&
+        name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+    internal Task<ReleaseAsset> GetUnlockedAsync(CancellationToken token) =>
+        GetLatestAssetAsync(Bundle, IsBundle, token);
     private const string MfgUnlockerRepository = "dashdogy/MFG-Unlocker";
     private static readonly HashSet<string> OfficialRepositories =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            OptiScalerRepository,
+            OptiScalerRepository, Bundle,
             MfgUnlockerRepository
         };
     private static readonly HashSet<string> DownloadHosts =
@@ -258,7 +264,7 @@ internal sealed class ReleaseClient : IDisposable
                uri.AbsolutePath.EndsWith(expectedFileName, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsExpectedAssetName(string repository, string name) =>
+    private static bool IsExpectedAssetName(string repository, string name) => repository == Bundle ? IsBundle(name) :
         string.Equals(repository, OptiScalerRepository, StringComparison.OrdinalIgnoreCase)
             ? name.Contains("OptiScaler", StringComparison.OrdinalIgnoreCase) &&
               name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)

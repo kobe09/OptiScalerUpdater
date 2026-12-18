@@ -31,27 +31,30 @@ internal sealed class MainForm : Form
     private ReleaseAsset? _latestRelease;
     private ReleaseAsset? _latestMfgRelease;
     private string? _settingsLoadError;
+    private readonly ComboBox _package = new() { DropDownStyle = ComboBoxStyle.DropDownList,
+        Location = new Point(310, 6), Width = 300 };
+    private bool Unlocked => _package.SelectedIndex == 1;
     private bool _busy;
     private bool _logExpanded;
 
     internal MainForm()
     {
         _installationManager = new InstallationManager(_releaseClient);
-        string? savedDirectory = null;
+        bool unlocked = false;
         try
         {
-            savedDirectory = UpdaterSettings.Load().InstallationDirectory;
+            unlocked = UpdaterSettings.Load().Unlocked;
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            _settingsLoadError = "The saved installation directory could not be read: " + exception.Message;
+            _settingsLoadError = "The package preference could not be read: " + exception.Message;
         }
 
         try
         {
             _installationDirectory = RunnerDirectoryValidator.FindInitialDirectory(
-                AppContext.BaseDirectory, savedDirectory);
+                AppContext.BaseDirectory);
             if (_installationDirectory is not null)
             {
                 _directoryIdentifiers = RunnerDirectoryValidator.GetIdentifiers(_installationDirectory);
@@ -59,7 +62,7 @@ internal sealed class MainForm : Form
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            _settingsLoadError = "The saved installation directory is invalid: " + exception.Message;
+            _settingsLoadError = "The package preference is invalid: " + exception.Message;
             _installationDirectory = null;
             _directoryIdentifiers = [];
         }
@@ -75,9 +78,17 @@ internal sealed class MainForm : Form
         MaximizeBox = false;
 
         BuildInterface();
+        _package.Items.AddRange(["OptiScaler + MFGUnlocker", "DLSS Unlocked"]);
+        _package.SelectedIndex = unlocked ? 1 : 0;
+        _package.SelectedIndexChanged += async (_, _) =>
+        {
+            try { new UpdaterSettings { Unlocked = Unlocked }.Save(); }
+            catch (Exception ex) { AddLog(ex.Message); }
+            await LoadLatestReleasesAsync();
+        };
         RefreshInstallationInfo();
         SetStatus(_installationDirectory is null
-            ? "Click Browse to choose your bin folder."
+            ? "Click Browse to choose your bin or runner folder."
             : "Checking the latest releases...");
         UpdateButtons();
         Shown += OnShown;
@@ -168,7 +179,7 @@ internal sealed class MainForm : Form
         else root.Controls.Add(title, 0, 0);
 
         var locationPanel = CreateCard();
-        locationPanel.Controls.Add(CreateFieldLabel("Game folder (bin)", 14, 11));
+        locationPanel.Controls.Add(CreateFieldLabel("Runner folder", 14, 11));
         _directoryValue.Text = _installationDirectory;
         _directoryValue.Font = new Font("Segoe UI", 9);
         _directoryValue.ForeColor = MutedColor;
@@ -187,13 +198,13 @@ internal sealed class MainForm : Form
         locationPanel.Controls.Add(_browseButton);
         root.Controls.Add(locationPanel, 0, 1);
 
-        var versionPanel = CreateCard();
-        versionPanel.Controls.Add(CreateFieldLabel("Installed OptiScaler", 14, 5));
+        var versionPanel = CreateCard(); versionPanel.Controls.Add(_package);
+        versionPanel.Controls.Add(CreateFieldLabel("Installed package", 14, 5));
         _installedValue.Location = new Point(14, 24);
         _installedValue.Size = new Size(620, 20);
         _installedValue.ForeColor = Color.WhiteSmoke;
         versionPanel.Controls.Add(_installedValue);
-        versionPanel.Controls.Add(CreateFieldLabel("Latest Nightly", 14, 48));
+        versionPanel.Controls.Add(CreateFieldLabel("Latest package", 14, 48));
         _latestValue.Location = new Point(14, 67);
         _latestValue.Size = new Size(620, 20);
         _latestValue.ForeColor = AccentColor;
@@ -239,7 +250,7 @@ internal sealed class MainForm : Form
             Padding = new Padding(0, 12, 0, 0),
             BackColor = BackgroundColor
         };
-        _installButton.Text = "Install / Update OptiScaler";
+        _installButton.Text = "Install / Update";
         _installButton.Size = new Size(285, 42);
         _installButton.BackColor = AccentColor;
         _installButton.ForeColor = Color.White;
@@ -249,7 +260,7 @@ internal sealed class MainForm : Form
         _installButton.Click += InstallClickedAsync;
         buttons.Controls.Add(_installButton);
 
-        _restoreButton.Text = "Restore Backup";
+        _restoreButton.Text = "Restore / Uninstall";
         _restoreButton.Size = new Size(150, 42);
         _restoreButton.Margin = new Padding(12, 0, 0, 0);
         _restoreButton.BackColor = PanelColor;
@@ -319,17 +330,16 @@ internal sealed class MainForm : Form
         if (_settingsLoadError is not null)
         {
             AddLog(_settingsLoadError);
-            MessageBox.Show(this, _settingsLoadError, "Saved directory unavailable",
+            MessageBox.Show(this, _settingsLoadError, "Package preference unavailable",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
-        if (_installationDirectory is null)
         {
-            AddLog("No valid runner directory was detected; asking the user to select one.");
+            AddLog("Confirm the runner folder for this session.");
             var selectedDirectory = ShowDirectoryPicker();
             if (selectedDirectory is null)
-            {
-                SetStatus("Click Browse to choose your bin folder.");
+            { _installationDirectory = null; RefreshInstallationInfo();
+                SetStatus("Click Browse to choose your bin or runner folder.");
                 UpdateButtons();
                 return;
             }
@@ -349,62 +359,37 @@ internal sealed class MainForm : Form
 
         SetBusy(true);
         _installButton.Text = "Checking releases...";
-        SetStatus("Checking official OptiScaler and MFG Unlocker releases...");
-        var optiTask = _releaseClient.GetLatestAsync(CancellationToken.None);
-        var mfgTask = _releaseClient.GetLatestMfgUnlockerAsync(CancellationToken.None);
+        _latestRelease = _latestMfgRelease = null;
+        _latestValue.Text = _latestMfgValue.Text = "Checking...";
+        SetStatus("Checking " + _package.Text);
         try
         {
-            AddLog("Contacting the official OptiScaler Nightly and MFG Unlocker release APIs...");
-            await Task.WhenAll(optiTask, mfgTask);
-            _latestRelease = await optiTask;
-            _latestMfgRelease = await mfgTask;
-            _latestValue.Text = _latestRelease.Version;
-            _latestMfgValue.Text = _latestMfgRelease.Version;
-            _installButton.Text = "Install / Update OptiScaler";
-            SetStatus("Ready to install or update.");
-            AddLog($"Latest OptiScaler Nightly: {_latestRelease.Version} ({_latestRelease.AssetName})");
-            AddLog($"Latest MFG Unlocker: {_latestMfgRelease.Version} ({_latestMfgRelease.AssetName})");
-        }
-        catch (Exception exception)
-        {
-            if (optiTask.IsCompletedSuccessfully)
+            if (Unlocked)
             {
-                _latestRelease = optiTask.Result;
-                _latestValue.Text = _latestRelease.Version;
-                AddLog($"Latest OptiScaler Nightly: {_latestRelease.Version}");
+                _latestRelease = await _releaseClient.GetUnlockedAsync(CancellationToken.None);
+                _latestMfgValue.Text = "Included in DLSS Unlocked";
             }
             else
             {
-                _latestRelease = null;
-                _latestValue.Text = "Unavailable";
-            }
-
-            if (mfgTask.IsCompletedSuccessfully)
-            {
-                _latestMfgRelease = mfgTask.Result;
+                _latestRelease = await _releaseClient.GetLatestAsync(CancellationToken.None);
+                _latestMfgRelease = await _releaseClient.GetLatestMfgUnlockerAsync(CancellationToken.None);
                 _latestMfgValue.Text = _latestMfgRelease.Version;
-                AddLog($"Latest MFG Unlocker: {_latestMfgRelease.Version}");
             }
-            else
-            {
-                _latestMfgRelease = null;
-                _latestMfgValue.Text = "Unavailable";
-            }
+            _latestValue.Text = _latestRelease.Version;
+            SetStatus("Ready to install " + _package.Text);
+            AddLog(_latestRelease.AssetName);
+        }
+        catch (Exception ex)
+        {
+            _latestRelease = null;
+            _latestValue.Text = _latestMfgValue.Text = "Unavailable";
+            SetStatus("Release check failed. Click Install to retry.");
+            AddLog(ex.Message);
 
-            _installButton.Text = "Retry Release Check";
-            SetStatus("Could not check all releases. Check your connection and retry.");
-            AddLog("Release check failed: " + exception.Message);
-            MessageBox.Show(
-                this,
-                "Could not retrieve the latest OptiScaler Nightly and MFG Unlocker releases.\r\n\r\n" +
-                exception.Message,
-                "Release check failed",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
         }
         finally
         {
-            SetBusy(false);
+            SetBusy(false); _installButton.Text = "Install / Update";
             UpdateButtons();
         }
     }
@@ -416,10 +401,10 @@ internal sealed class MainForm : Form
             return;
         }
 
-        if (_latestRelease is null || _latestMfgRelease is null)
+        if (_latestRelease is null || (!Unlocked && _latestMfgRelease is null))
         {
             await LoadLatestReleasesAsync();
-            if (_latestRelease is null || _latestMfgRelease is null)
+            if (_latestRelease is null || (!Unlocked && _latestMfgRelease is null))
             {
                 return;
             }
@@ -430,7 +415,7 @@ internal sealed class MainForm : Form
             MessageBox.Show(
                 this,
                 $"We couldn't confirm this is your GTA6 runner folder.\r\n\r\n{installationDirectory}\r\n\r\n" +
-                "Install OptiScaler here anyway?",
+                $"Install {_package.Text} here anyway?",
                 "Is this the right folder?",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
@@ -444,20 +429,23 @@ internal sealed class MainForm : Form
         {
             MessageBox.Show(
                 this,
-                "Close the game and runner before installing or updating OptiScaler.",
+                $"Close the game and runner before installing or updating {_package.Text}.",
                 "Runner is running",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
         }
 
+        if ((Unlocked || InstallationManager.IsUnlocked(installationDirectory)) &&
+            MessageBox.Show(this, $"Install {_package.Text} in {installationDirectory}?\r\n\r\nThis replaces the OptiScaler folder, including custom plugins, and both DLSS-NR files. Switching packages resets OptiScaler.ini. The updater does not keep backups of DLSS Unlocked.",
+            "Confirm package", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         var installed = InstallationManager.GetInstalledInfo(installationDirectory);
         if (installed.Exists && !installed.IsRecognizedOptiScaler)
         {
             var answer = MessageBox.Show(
                 this,
                 "A dxgi.dll already exists in this folder and could not be identified as OptiScaler.\r\n\r\n" +
-                "Replacing it may affect another mod or the game. A backup will be made first. Continue?",
+                "Replacing it may affect another mod or the game. Continue?",
                 "Confirm dxgi.dll replacement",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
@@ -481,11 +469,11 @@ internal sealed class MainForm : Form
                 progress,
                 CancellationToken.None);
             RefreshInstallationInfo();
-            SetStatus("OptiScaler and MFG Unlocker installed successfully.");
-            AddLog($"Installation complete: OptiScaler {_latestRelease.Version}, MFG Unlocker {_latestMfgRelease.Version}");
+            SetStatus("Selected package installed successfully.");
+            AddLog($"Installed {_package.Text} {_latestRelease.Version}");
             MessageBox.Show(
                 this,
-                "OptiScaler and MFG Unlocker have been installed or updated.\r\n\r\n" +
+                "Selected package has been installed or updated.\r\n\r\n" +
                 "Select DLSS as your in-game upscaler.",
                 "Installation complete",
                 MessageBoxButtons.OK,
@@ -497,7 +485,7 @@ internal sealed class MainForm : Form
             AddLog("Installation failed: " + exception.Message);
             MessageBox.Show(
                 this,
-                "OptiScaler and MFG Unlocker could not be installed.\r\n\r\n" + exception.Message +
+                "Selected package could not be installed.\r\n\r\n" + exception.Message +
                 "\r\n\r\nThe updater attempted to restore the previous files.",
                 "Installation failed",
                 MessageBoxButtons.OK,
@@ -535,16 +523,16 @@ internal sealed class MainForm : Form
             return;
         }
 
-        if (MessageBox.Show(
-                this,
-                "Restore the most recent OptiScaler backup? Current OptiScaler files will be replaced.",
-                "Restore backup",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question,
-                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        var uninstall = false;
+        if (InstallationManager.GetLatestBackupDirectory(installationDirectory, true) != null)
         {
-            return;
+            var choice = MessageBox.Show(this, "Uninstall and return to the most recent clean backup?\r\n\r\nYes = Uninstall\r\nNo = Restore latest backup\r\nCancel = Keep current files",
+                "Restore or uninstall", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button3);
+            if (choice == DialogResult.Cancel) return;
+            uninstall = choice == DialogResult.Yes;
         }
+        else if (MessageBox.Show(this, "No clean uninstall backup available. Restore the latest backup and replace current files?",
+            "Restore backup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
 
         SetBusy(true);
         SetStatus("Restoring backup...");
@@ -553,10 +541,10 @@ internal sealed class MainForm : Form
             await _installationManager.RestoreLatestBackupAsync(
                 installationDirectory,
                 new Progress<UpdaterProgress>(UpdateProgress),
-                CancellationToken.None);
+                CancellationToken.None, uninstall);
             RefreshInstallationInfo();
-            SetStatus("Backup restored successfully.");
-            AddLog("The latest backup was restored.");
+            AddLog(uninstall ? "Uninstalled from clean backup." : "Latest backup restored.");
+            SetStatus(uninstall ? "Uninstalled." : "Backup restored.");
         }
         catch (Exception exception)
         {
@@ -591,7 +579,7 @@ internal sealed class MainForm : Form
         _installedValue.ForeColor = installed.Exists && !installed.IsRecognizedOptiScaler
             ? Color.FromArgb(255, 205, 106)
             : Color.WhiteSmoke;
-        _installedMfgValue.Text = InstallationManager.GetMfgPluginInfo(_installationDirectory);
+        _installedMfgValue.Text = InstallationManager.IsUnlocked(_installationDirectory) ? "DLSS Unlocked (bundled)" : InstallationManager.GetMfgPluginInfo(_installationDirectory);
     }
 
     private async void BrowseClicked(object? sender, EventArgs e)
@@ -603,7 +591,7 @@ internal sealed class MainForm : Form
         }
 
         SetInstallationDirectory(selectedDirectory);
-        if (_latestRelease is null || _latestMfgRelease is null)
+        if (_latestRelease is null || (!Unlocked && _latestMfgRelease is null))
         {
             await LoadLatestReleasesAsync();
         }
@@ -613,7 +601,7 @@ internal sealed class MainForm : Form
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "Open your GTA6 runner folder and select the folder named bin.",
+            Description = "Choose the bin or runner folder containing your game executable.",
             UseDescriptionForTitle = true,
             ShowNewFolderButton = false,
             SelectedPath = _installationDirectory ?? AppContext.BaseDirectory
@@ -632,7 +620,7 @@ internal sealed class MainForm : Form
                 MessageBox.Show(
                     this,
                     RunnerDirectoryValidator.GetValidationError(dialog.SelectedPath),
-                    "Choose the bin folder",
+                    "Choose the bin or runner folder",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
@@ -661,23 +649,6 @@ internal sealed class MainForm : Form
             : "Game folder selected.");
         AddLog("Selected runner directory: " + _installationDirectory);
 
-        try
-        {
-            new UpdaterSettings { InstallationDirectory = _installationDirectory }.Save();
-        }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            AddLog("The selected directory could not be saved: " + exception.Message);
-            MessageBox.Show(
-                this,
-                "The directory is selected for this run, but it could not be saved for future launches.\r\n\r\n" +
-                exception.Message,
-                "Settings could not be saved",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
-        }
-
         UpdateButtons();
     }
 
@@ -700,7 +671,7 @@ internal sealed class MainForm : Form
                 SetStatus(error);
                 AddLog(error);
                 UpdateButtons();
-                MessageBox.Show(this, error, "Choose the bin folder again",
+                MessageBox.Show(this, error, "Choose the bin or runner folder again",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
@@ -755,7 +726,7 @@ internal sealed class MainForm : Form
 
     private void UpdateButtons()
     {
-        var hasDirectory = _installationDirectory is not null;
+        var hasDirectory = _installationDirectory is not null; _package.Enabled = !_busy;
         _installButton.Enabled = !_busy && hasDirectory;
         _browseButton.Enabled = !_busy;
         _restoreButton.Enabled = !_busy && hasDirectory &&
