@@ -1,8 +1,6 @@
 # OptiScaler Updater changelog
 
-## Unreleased
-
-The Release build and offline installation tests passed. Live installation and in-game testing are still pending.
+## v1.0.001 · 18 December 2026
 
 ### Installation options
 

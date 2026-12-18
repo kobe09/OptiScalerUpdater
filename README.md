@@ -1,12 +1,12 @@
 # OptiScaler Updater
 
-**Development build** · The changes in the [changelog](CHANGELOG.md) are awaiting live installation and in-game testing. The [latest release](https://github.com/kobe09/OptiScalerUpdater/releases/latest) may have different options.
+[Download v1.0.001 for Windows x64](https://github.com/kobe09/OptiScalerUpdater/releases/download/v1.0.001/OptiScaler-Updater.exe) · [Changelog](CHANGELOG.md)
 
 Windows x64 updater for runner folders of any name. Choose OptiScaler Nightly + MFGUnlocker (default) or ShyVortex/dlss-unlocked standalone (includes XeMFG for AMD and Intel, up to 6x).
 
 ## Use
 
-1. Build `OptiScaler-Updater.exe` using the [build instructions](#build) to try the unreleased features.
+1. Download `OptiScaler-Updater.exe` from [GitHub Releases](https://github.com/kobe09/OptiScalerUpdater/releases/latest).
 2. Run it from any location.
 3. Confirm your runner folder on every launch. The picker starts beside the updater. Select the version folder directly or a parent with a bin child.
 4. Choose a package and click **Install / Update**.
